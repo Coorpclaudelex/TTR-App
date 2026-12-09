@@ -192,7 +192,7 @@
         pill("Aktualisiere …");
       } else loading();
       try {
-        const cfg = { ...CFG, history: D && D.history ? D.history : null, prevTtr: (D && D.ttr) || {}, prevTtrAt: (D && D.ttrAt) || {}, mates: (D && D.mates) || {} };
+        const cfg = { ...CFG, history: D && D.history ? D.history : null, prevTtr: (D && D.ttr) || {}, prevTtrAt: (D && D.ttrAt) || {}, mates: (D && D.mates) || {}, chronik: (D && D.chronik) || null };
         const res = await Promise.race([scrape(cfg), new Promise((_, rej) => setTimeout(() => rej(new Error("Zeitüberschreitung – bitte später nochmal versuchen.")), 170000))]);
         if (D && D.ttr) for (const id in D.ttr) if (!res.ttr[id]) { res.ttr[id] = D.ttr[id]; if (D.ttrAt && D.ttrAt[id]) res.ttrAt[id] = D.ttrAt[id]; }
         D = res;

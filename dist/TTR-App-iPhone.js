@@ -286,6 +286,56 @@ async function scrape(cfg) {
   let pokal = [];
   if (allSeasons.includes("P " + curShort)) pokal = (await loadSeason("P " + curShort)) || [];
 
+  // 2d) Vereinschronik: unsere Mannschaften früherer Saisons (Aufstellung, Bilanzen, Endplatz).
+  //     Wird einmal geladen und dann gespeichert.
+  progress("Lade die Vereinschronik …", 26);
+  const chronik = (cfg.chronik && cfg.chronik.v === 1) ? cfg.chronik : { v: 1, seasons: {}, tried: {} };
+  chronik.tried = chronik.tried || {};
+  const clubKey0 = norm(clubName);
+  // leere Saisons (z. B. abgebrochen) höchstens einmal pro Woche neu versuchen
+  for (const s of wanted.filter(x => !/^P /.test(x) && !chronik.seasons[x] && !(chronik.tried[x] > Date.now() - 7 * 864e5))) {
+    if (over(0.4) || !pid) break;
+    try {
+      const d = await portrait(`/click-tt/${org}/${seasonUrl(s)}/spieler/${pid}/spielerportrait/single`);
+      if (!d || !d.data) continue;
+      const entries = [];
+      for (const tr of (d.data.team_results || []).filter(t => !t.season || normS(t.season) === s)) {
+        const ms = [...(tr.match_statistics_firstround || []), ...(tr.match_statistics_secondround || [])];
+        const mid = (ms.find(x => x.meeting_id) || {}).meeting_id;
+        if (!mid || !tr.group_id) continue;
+        const grp = `/click-tt/${org}/${seasonUrl(s)}/ligen/-/gruppe/${tr.group_id}`;
+        const rep = route(loaderData(await getHtml(`${grp}/spielbericht/${mid}/-`)), "spielbericht");
+        const mr = rep && rep.meetingReport;
+        if (!mr) continue;
+        const homeOurs = norm(mr.team_home).startsWith(clubKey0);
+        const tid = String(homeOurs ? mr.team_home_id : mr.team_guest_id), tname = homeOurs ? mr.team_home : mr.team_guest;
+        const e = { league: tr.group_name || "", team: tname, rank: null, pts: "", games: "", teams: 0, players: [], doubles: [] };
+        try {
+          const pl = route(loaderData(await getHtml(`${grp}/mannschaft/${tid}/Team/spielplan/gesamt`)), "spielplan.$filter");
+          const tab = (pl && pl.data && pl.data.table) || [];
+          const row = tab.find(t => String(t.team_id) === tid);
+          e.teams = tab.length;
+          if (row) { e.rank = row.table_rank; e.pts = `${row.points_won}:${row.points_lost}`; e.games = `${row.matches_won}:${row.matches_lost}`; }
+        } catch (x) { }
+        try {
+          const bd = route(loaderData(await getHtml(`${grp}/mannschaft/${tid}/Team/spielerbilanzen/gesamt`)), "spielerbilanzen").data;
+          const sheet = bd.balancesheet && bd.balancesheet[0];
+          const names = {};
+          e.players = ((sheet && sheet.single_player_statistics) || []).map(p => {
+            names[p.player_id] = `${p.player_firstname} ${p.player_lastname}`;
+            return { id: p.player_id, name: names[p.player_id], pos: +p.player_rank, teamNr: +p.team_number, won: +p.points_won, lost: +p.points_lost, einsaetze: +p.meeting_count };
+          });
+          e.doubles = ((sheet && sheet.double_player_statistics) || []).map(x => ({
+            a: names[x.id_player_1] || `${x.player1_firstname || ""} ${x.player1_lastname || ""}`.trim(),
+            b: names[x.id_player_2] || `${x.player2_firstname || ""} ${x.player2_lastname || ""}`.trim(),
+            n: +x.meeting_count, w: +x.points_won, l: +x.points_lost }));
+        } catch (x) { }
+        entries.push(e);
+      }
+      if (entries.length) chronik.seasons[s] = entries; else chronik.tried[s] = Date.now();
+    } catch (e) { log.push(`Chronik ${s}: ${e.message}`); }
+  }
+
   // 2c) Alle weiteren Wettbewerbe: Pokal (Mein Verein / eigene Pokalspiele) und weitere Mannschaften
   progress("Suche Pokal und weitere Wettbewerbe …", 30);
   const comps = [];
@@ -436,7 +486,8 @@ async function scrape(cfg) {
   const prevMates = cfg.mates || {};
   if (lastReport) {
     const ourSide = lastReport.homeId === cfg.teamId ? "home" : "guest";
-    const regulars = ((teams[cfg.teamId] && teams[cfg.teamId].players) || []).filter(id => players[id] && players[id].einsaetze > 0);
+    // alle gemeldeten Spieler, auch ohne Einsatz in dieser Saison
+    const regulars = ((teams[cfg.teamId] && teams[cfg.teamId].players) || []).filter(id => players[id]);
     const ids = [...new Set([...lastReport.games.flatMap(g => g[ourSide].map(p => p.id)), ...regulars])]
       .filter(id => players[id] && players[id].href && players[id].name !== myName);
     await pool(ids, 3, async id => {
@@ -475,7 +526,7 @@ async function scrape(cfg) {
     updated: new Date().toISOString(),
     me: { name: `${me.firstname} ${me.lastname}`, ttr: me.ttr, qttr: me.qttr, pos: myPos },
     teamId: cfg.teamId, clubName, leagueName, season, org, ownLinks,
-    ttrAt, mates, comps, meetings, league, table, myMatches, pokal, lastReport, history, teams, players, ttr, log,
+    ttrAt, mates, chronik, comps, meetings, league, table, myMatches, pokal, lastReport, history, teams, players, ttr, log,
   };
 }
 
@@ -571,7 +622,7 @@ async function loadData(wv, quiet) {
   else if (!(await ensureLogin(wv))) throw new Error("Nicht eingeloggt.");
   const prev = readCache();
   const cfg = { ...CFG, history: prev && prev.history ? prev.history : null,
-    prevTtr: (prev && prev.ttr) || {}, prevTtrAt: (prev && prev.ttrAt) || {}, mates: (prev && prev.mates) || {} };
+    prevTtr: (prev && prev.ttr) || {}, prevTtrAt: (prev && prev.ttrAt) || {}, mates: (prev && prev.mates) || {}, chronik: (prev && prev.chronik) || null };
   const js = `Promise.race([
       (${scrape.toString()})(${JSON.stringify(cfg)}),
       new Promise((_, rej) => setTimeout(() => rej(new Error("Zeitüberschreitung – myTischtennis antwortet nicht. Bitte später nochmal versuchen.")), 170000))
@@ -1516,6 +1567,19 @@ function buildHtml(D, notes, opts = {}) {
       <b>${m.done && m.won != null ? `${m.won}:${m.lost}` : esc(fmtTime(m.date))}</b></div>`).join("") : `<p class="muted">Noch keine Spiele angesetzt.</p>`}
   </section>`).join("");
 
+  // ----- Vereinschronik -----
+  const curNames = new Set(((D.teams[D.teamId] && D.teams[D.teamId].players) || []).map(id => (D.players[id] || {}).name));
+  const chronikHtml = !(D.chronik && Object.keys(D.chronik.seasons || {}).length) ? "" : Object.keys(D.chronik.seasons).sort().reverse().map((sz, i) => {
+    const es = D.chronik.seasons[sz] || [];
+    if (!es.length) return "";
+    return `<details class="chron" ${i === 0 ? "open" : ""}><summary><b>Saison ${esc(sz)}</b><span>${es.map(e => e.rank ? `Platz ${e.rank}${e.teams ? "/" + e.teams : ""}` : "").filter(Boolean).join(" · ")}</span></summary>
+      ${es.map(e => `<div class="chron-team"><div class="chron-head"><span>${esc(e.league)}</span><b>${esc(e.team)}</b>${e.pts ? `<small>${esc(e.pts)} Punkte · ${esc(e.games)} Spiele</small>` : ""}</div>
+        ${e.players.filter(p => p.einsaetze > 0).sort((a, b) => (a.teamNr - b.teamNr) || (a.pos - b.pos)).map(p => `<div class="mini"><span class="mini-pos">${p.pos}</span><span class="mini-name">${esc(p.name)}${curNames.has(p.name) ? "" : ` <span class="chip-ex">ehemalig</span>`}</span>
+          <span class="muted">${p.einsaetze}×</span><b class="${p.won >= p.lost ? "pos" : "neg"}">${p.won}:${p.lost}</b></div>`).join("")}
+        ${e.doubles.length ? `<div class="muted small" style="margin-top:6px">Doppel: ${e.doubles.slice().sort((a, b) => b.n - a.n).slice(0, 3).map(x => `${esc(x.a.split(" ")[0])}/${esc(x.b.split(" ")[0])} ${x.w}:${x.l}`).join(" · ")}</div>` : ""}</div>`).join("")}
+    </details>`;
+  }).join("");
+
   const tableHtml = `<section class="card">
     ${D.table.map(t => `<div class="trow ${t.id === D.teamId ? "me" : ""}"><span class="trank">${t.rank}</span><span class="tname">${esc(t.name)}</span><span class="muted">${t.games}</span><b>${t.pts}</b></div>`).join("")}
   </section>`;
@@ -1815,6 +1879,9 @@ function buildHtml(D, notes, opts = {}) {
     #ptr.spin{opacity:1;transform:translate(-50%,64px)!important;transition:transform .2s}#ptr.spin i{animation:tspin2 .8s linear infinite}
     @keyframes tspin2{to{transform:rotate(360deg)}}
     #livebar{z-index:40}
+    .chron{margin:0 0 8px;background:var(--card2)}.chron summary{display:flex;justify-content:space-between;align-items:center;color:#fff}.chron summary span{font-size:12px;color:var(--muted);font-weight:600}
+    .chron-team{margin-top:10px}.chron-head{display:flex;flex-direction:column;margin-bottom:4px}.chron-head span{font-size:11px;color:var(--acc2);font-weight:800;letter-spacing:.6px;text-transform:uppercase}.chron-head small{font-size:12px;color:var(--muted)}
+    .chip-ex{font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;border-radius:6px;padding:2px 5px;background:rgba(255,255,255,.08);color:#bdbdc3;vertical-align:1px}
     .duel{padding:8px 0;border-top:1px solid var(--line)}.duel-h{display:flex;align-items:center;gap:8px;margin-bottom:4px}.duel-h b{flex:1}.duel-h span{font-size:12px;color:var(--muted)}.duel-h em{font-style:normal;font-weight:800}.duel-who{flex:1;font-size:12px;color:#c9c9cf}
     .md-hero{margin-bottom:6px}.card>.row:first-child{border-top:0}
     body.md-open #tbar{opacity:0;pointer-events:none}
@@ -1828,7 +1895,7 @@ function buildHtml(D, notes, opts = {}) {
     <div class="stand">${esc(D.leagueName)} · Saison ${esc(D.season)} · Stand ${esc(stand)}</div>
   </div>
   <div class="tab ${(opts.tab || "spieltag") === "spieltag" ? "on" : ""}" data-tab="spieltag">${agendaHtml ? `<h2>Alle Wettbewerbe</h2>${agendaHtml}` : ""}<h2>Nächste Ligaspiele</h2>${opts.share ? nextHtml : compactNext}</div>
-  <div class="tab" data-tab="team"><h2>Vorbericht nächster Spieltag</h2>${previewHtml}<h2>Team am nächsten Spieltag</h2>${teamHtml}<h2>Rückblick letzter Spieltag</h2>${recapHtml}</div>
+  <div class="tab" data-tab="team"><h2>Vorbericht nächster Spieltag</h2>${previewHtml}<h2>Team am nächsten Spieltag</h2>${teamHtml}<h2>Rückblick letzter Spieltag</h2>${recapHtml}${chronikHtml ? `<h2>Vereinschronik</h2><section class="card">${chronikHtml}<p class="muted small">Unsere Mannschaften früherer Saisons laut myTischtennis – „ehemalig“ = heute nicht mehr gemeldet.</p></section>` : ""}</div>
   <div class="tab" data-tab="saison"><h2>Meine Saison</h2>${seasonHtml}</div>
   ${opts.share ? "" : `<div class="tab" data-tab="ziel">${goalHtml}</div>`}
   <div class="tab" data-tab="liga"><h2>Tabelle</h2>${tableHtml}<h2>Prognose Saisonende</h2>${fcHtml}${compsHtml ? `<h2>Pokal & weitere Wettbewerbe</h2>${compsHtml}` : ""}
