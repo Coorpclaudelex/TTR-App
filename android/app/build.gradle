@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Versionsnummer kommt aus GitHub Actions (Laufnummer), lokal 1
+def buildNumber = (project.findProperty('buildNumber') ?: '1').toString().toInteger()
+
+android {
+    namespace 'de.ttrapp'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'de.ttrapp'
+        minSdk 24
+        targetSdk 34
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+    }
+
+    signingConfigs {
+        release {
+            // Signatur-Schlüssel der App. Hinweis: Er liegt bewusst im Repository, damit
+            // GitHub die App ohne weitere Einrichtung bauen kann (siehe README).
+            storeFile file('ttr-release.jks')
+            storePassword 'ttrapp-release'
+            keyAlias 'ttrapp'
+            keyPassword 'ttrapp-release'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
