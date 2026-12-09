@@ -153,6 +153,7 @@
   if (!window.__TTR_MSG__) {
     window.__TTR_MSG__ = true;
     window.addEventListener("message", e => {
+      if (e.data && e.data.ttrReload) { show(true, true); return; }
       if (e.data && e.data.ttrGoal) { LS.set(K_GOAL, { goal: e.data.ttrGoal }); curTab = "ziel"; show(false); return; }
       const d = e.data && e.data.ttrSave;
       if (!d) return;
@@ -175,15 +176,21 @@
     if (b && e.detail && e.detail.pct != null) b.style.width = Math.max(4, e.detail.pct) + "%";
   });
 
-  async function show(force) {
+  async function show(force, quiet) {
     shell();
     topButtons(APP
-      ? [["↻", () => show(true)], ["myTT", hide], ["Abmelden", logout]]
+      ? [["↻", () => show(true, !!shell().querySelector("iframe"))], ["myTT", hide], ["Abmelden", logout]]
       : [["↻ Neu laden", () => show(true)], ["✕", () => document.getElementById(ID).remove()]]);
     let D = LS.get(K_DATA);
     const fresh = D && (Date.now() - new Date(D.updated).getTime()) / 36e5 < CACHE_STUNDEN;
+    // Gespeicherte Daten sofort zeigen, im Hintergrund aktualisieren
+    if (D && !force && !fresh) { render(D); return show(true, true); }
     if (force || !fresh) {
-      loading();
+      const box0 = shell(), fr0 = box0.querySelector("iframe");
+      if (quiet && fr0) {
+        try { const t = fr0.contentDocument.querySelector(".tab.on"); if (t) curTab = t.dataset.tab; } catch (e) { }
+        pill("Aktualisiere …");
+      } else loading();
       try {
         const cfg = { ...CFG, history: D && D.history ? D.history : null, prevTtr: (D && D.ttr) || {}, prevTtrAt: (D && D.ttrAt) || {}, mates: (D && D.mates) || {} };
         const res = await Promise.race([scrape(cfg), new Promise((_, rej) => setTimeout(() => rej(new Error("Zeitüberschreitung – bitte später nochmal versuchen.")), 170000))]);
@@ -196,9 +203,29 @@
           document.getElementById("ttr-retry").onclick = () => show(true);
           return;
         }
+        if (quiet) { pill("Nicht aktualisiert", 2500); return; }
         alert("Fehler beim Laden: " + e.message + "\nIch zeige die zuletzt gespeicherten Daten.");
       }
+      if (quiet) pill("✓ Aktualisiert", 1600);
     }
+    render(D);
+  }
+  function pill(text, hideAfter) {
+    let p = document.getElementById("ttr-pill");
+    if (!p) {
+      p = document.createElement("div"); p.id = "ttr-pill";
+      p.style.cssText = "position:fixed;z-index:2147483647;left:50%;bottom:calc(env(safe-area-inset-bottom) + 88px);transform:translateX(-50%);background:rgba(14,14,16,.9);color:#fff;font:600 13px -apple-system,system-ui,Roboto,sans-serif;padding:9px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.1);box-shadow:0 8px 24px rgba(0,0,0,.5);transition:opacity .3s";
+      document.body.appendChild(p);
+    }
+    p.textContent = text; p.style.opacity = "1";
+    clearTimeout(p._t);
+    if (hideAfter) p._t = setTimeout(() => { p.style.opacity = "0"; }, hideAfter);
+  }
+  window.addEventListener("ttr-progress", e => {
+    const p = document.getElementById("ttr-pill");
+    if (p && p.style.opacity === "1" && e.detail && /Aktualisiere|Lade|…/.test(p.textContent) && !/✓/.test(p.textContent)) p.textContent = e.detail.msg;
+  });
+  function render(D) {
     const box = shell();
     const old = box.querySelector("iframe");
     if (old) old.remove();
