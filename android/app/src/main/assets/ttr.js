@@ -77,6 +77,7 @@ async function scrape(cfg) {
   const slug = n => encodeURIComponent(n.replace(/\//g, "--").replace(/ /g, "_"));
   // Fortschritt an die Anzeige melden (Browser/App: Ladebildschirm; Scriptable: ohne Wirkung)
   const progress = (msg, pct) => {
+    try { window.__ttrProg = { msg, pct }; } catch (e) { }
     try { if (typeof window !== "undefined" && window.dispatchEvent) window.dispatchEvent(new CustomEvent("ttr-progress", { detail: { msg, pct } })); } catch (e) { }
   };
   const walkMeetings = ld => {

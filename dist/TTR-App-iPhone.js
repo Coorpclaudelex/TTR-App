@@ -45,7 +45,7 @@ async function readNotes() {
 function readCache() {
   try {
     if (!fm.fileExists(CACHE)) return null;
-    if (fm.isFileStoredIniCloud && !fm.isFileDownloaded(CACHE)) return null;
+    if (fm.isFileStoredIniCloud && fm.isFileStoredIniCloud(CACHE) && !fm.isFileDownloaded(CACHE)) return null;
     return JSON.parse(fm.readString(CACHE));
   } catch (e) { return null; }
 }
@@ -109,6 +109,7 @@ async function scrape(cfg) {
   const slug = n => encodeURIComponent(n.replace(/\//g, "--").replace(/ /g, "_"));
   // Fortschritt an die Anzeige melden (Browser/App: Ladebildschirm; Scriptable: ohne Wirkung)
   const progress = (msg, pct) => {
+    try { window.__ttrProg = { msg, pct }; } catch (e) { }
     try { if (typeof window !== "undefined" && window.dispatchEvent) window.dispatchEvent(new CustomEvent("ttr-progress", { detail: { msg, pct } })); } catch (e) { }
   };
   const walkMeetings = ld => {
@@ -541,8 +542,8 @@ async function ensureLogin(wv) {
   return await loggedIn(wv);
 }
 
-async function loadData() {
-  const wv = new WebView();
+async function loadData(wv) {
+  wv = wv || new WebView();
   if (!(await ensureLogin(wv))) throw new Error("Nicht eingeloggt.");
   const prev = readCache();
   const cfg = { ...CFG, history: prev && prev.history ? prev.history : null,
@@ -1829,6 +1830,38 @@ async function shareFlow(D) {
   if (await a.present() === 0) Safari.open("shareddocuments://" + encodeURI(path));
 }
 
+// ---------- Statusleiste & Ladebildschirm (iPhone) ----------
+const BAR_CSS = `<style>
+#tbar{position:fixed;z-index:99;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);display:flex;align-items:center;gap:6px;padding:5px 6px 5px 12px;border-radius:999px;background:rgba(14,14,16,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08);box-shadow:0 6px 24px rgba(0,0,0,.45);font:600 12px -apple-system,system-ui,sans-serif;color:#cfcfd4;max-width:92vw}
+#tstat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:56vw}
+#tbar.busy #tstat{color:#fff}#tbar.ok #tstat{color:#7ee2a0}#tbar.err #tstat{color:#ff8a8f}
+#tbar button{border:0;border-radius:999px;background:rgba(255,255,255,.08);color:#fff;font:600 12px -apple-system,system-ui,sans-serif;padding:6px 10px}
+#tbar.busy #trel{animation:tspin 1s linear infinite}
+@keyframes tspin{to{transform:rotate(360deg)}}
+#tprog{position:absolute;left:14px;right:14px;bottom:2px;height:2px;border-radius:2px;background:linear-gradient(90deg,#e5141f,#ff5560);transform-origin:left;transform:scaleX(0);transition:transform .4s;opacity:0}
+#tbar.busy #tprog{opacity:1}
+.loading #tbar{display:none}
+</style>`;
+const BAR_HTML = `<div id="tbar"><span id="tstat"></span><button id="trel" onclick="location.href='ttrapp://reload'">↻</button><button onclick="location.href='ttrapp://share'">Teilen</button><i id="tprog"></i></div>
+<script>function ttrStatus(t,p,c){var b=document.getElementById('tbar');if(!b)return;document.getElementById('tstat').textContent=t||'';b.className=c||'';var g=document.getElementById('tprog');if(g)g.style.transform='scaleX('+((p||0)/100)+')';var l=document.getElementById('lstep');if(l){l.textContent=t||'';document.getElementById('lbar').style.width=Math.max(3,p||0)+'%';}}</script>`;
+function withBar(html) {
+  return html.replace("</head>", BAR_CSS + "</head>").replace("</body>", BAR_HTML + "</body>");
+}
+function loadingHtml() {
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">${BAR_CSS}<style>
+html,body{margin:0;height:100%;background:#060607;color:#fff;font-family:-apple-system,system-ui,sans-serif}
+.w{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box;background:radial-gradient(circle at 50% 38%,rgba(229,20,31,.22),transparent 55%)}
+.p{position:relative;width:110px;height:110px;margin-bottom:26px}
+.p b{position:absolute;left:14px;top:14px;width:62px;height:62px;border-radius:50%;background:linear-gradient(135deg,#ff3a44,#b0000b);box-shadow:0 0 50px rgba(229,20,31,.55)}
+.p i{position:absolute;left:62px;top:66px;width:12px;height:36px;border-radius:6px;background:#26262a;transform:rotate(-40deg)}
+.p u{position:absolute;right:6px;top:0;width:18px;height:18px;border-radius:50%;background:#fff;animation:bo 1.1s ease-in-out infinite}
+@keyframes bo{50%{transform:translateY(22px)}}
+h1{font-size:30px;margin:0 0 10px;letter-spacing:-.02em}#lstep{color:#bdbdc3;font-size:15px;min-height:20px}
+.t{width:240px;height:5px;border-radius:5px;background:#1d1d20;margin:22px auto 14px;overflow:hidden}#lbar{height:100%;width:3%;background:linear-gradient(90deg,#e5141f,#ff5560);transition:width .5s}
+small{color:#77777d;font-size:13px;max-width:290px}
+</style></head><body class="loading"><div class="w"><div class="p"><b></b><i></i><u></u></div><h1>Einen Moment …</h1><div id="lstep"></div><div class="t"><div id="lbar"></div></div><small>Das erste Laden dauert etwas länger. Danach öffnet die App sofort.</small></div>${BAR_HTML}</body></html>`;
+}
+
 // ---------- Automatische Updates ----------
 // Holt höchstens alle 6 Stunden die neueste Version von GitHub und ersetzt
 // dieses Skript. Klappt das nicht (kein Netz o. ä.), läuft einfach die aktuelle Version.
@@ -1861,62 +1894,90 @@ if (UPDATED) {
   Script.setWidget(buildWidget(readCache()));
   Script.complete();
 } else {
+  // Gespeicherte Daten sofort zeigen, im Hintergrund aktualisieren.
+  try { if (fm.fileExists(CACHE) && fm.isFileStoredIniCloud(CACHE) && !fm.isFileDownloaded(CACHE)) await fm.downloadFileFromiCloud(CACHE); } catch (e) { }
   let D = readCache();
-  const alt = !D || (Date.now() - new Date(D.updated).getTime()) / 36e5 > CACHE_STUNDEN;
-  let neu = alt, teilen = false;
-  if (!alt) {
-    const a = new Alert();
-    a.title = "TTR-App";
-    a.message = `Daten von ${new Date(D.updated).toLocaleString("de-DE", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}`;
-    a.addAction("Anzeigen");
-    a.addAction("Neu laden");
-    a.addAction("Für Mitspieler teilen");
-    const choice = await a.present();
-    if (choice === 2) teilen = true;
-    neu = choice === 1;
-  }
-  if (teilen) await shareFlow(D);
-  else if (neu) {
-    try { D = await loadData(); }
-    catch (e) {
-      const a = new Alert();
-      a.title = "Fehler beim Laden";
-      a.message = e.message + (D ? "\n\nIch zeige die zuletzt gespeicherten Daten." : "");
-      a.addAction("OK");
-      await a.present();
+  const notes = await readNotes();
+  const GOAL_FILE = fm.joinPath(fm.documentsDirectory(), "ttr-ziel.json");
+  let goal = null;
+  try { if (fm.fileExists(GOAL_FILE)) goal = JSON.parse(fm.readString(GOAL_FILE)).goal || null; } catch (e) { }
+  const view = new WebView();
+  let loading = false, closed = false;
+  const stand = d => d ? "Stand " + new Date(d.updated).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  const status = async (text, pct, cls) => {
+    try { await view.evaluateJavaScript(`window.ttrStatus && ttrStatus(${JSON.stringify(text)}, ${pct == null ? "null" : pct}, ${JSON.stringify(cls || "")})`); } catch (e) { }
+  };
+  const render = async tab => {
+    await view.loadHTML(D ? withBar(buildHtml(D, notes, { goal, tab })) : loadingHtml());
+    await status(D ? stand(D) : "Verbinde mit myTischtennis …", D ? null : 3);
+  };
+  const currentTab = async () => {
+    try { return await view.evaluateJavaScript("(document.querySelector('.tab.on')||{dataset:{}}).dataset.tab||'spieltag'"); } catch (e) { return "spieltag"; }
+  };
+  const refresh = async () => {
+    if (loading) return;
+    loading = true;
+    const wv = new WebView();
+    await status("Aktualisiere …", 3, "busy");
+    // Fortschritt aus dem Lade-Fenster abfragen
+    (async () => {
+      while (loading && !closed) {
+        await new Promise(r => Timer.schedule(800, false, r));
+        if (!loading) break;
+        try {
+          const p = JSON.parse(await wv.evaluateJavaScript("JSON.stringify(window.__ttrProg||null)") || "null");
+          if (p && loading) await status(p.msg, p.pct, "busy");
+        } catch (e) { }
+      }
+    })();
+    try {
+      const neu = await loadData(wv);
+      loading = false;
+      const tab = D ? await currentTab() : "spieltag";
+      D = neu;
+      if (!closed) { await render(tab); await status("✓ Aktualisiert · " + stand(D), null, "ok"); }
+    } catch (e) {
+      loading = false;
+      if (closed) return;
+      if (!D) {
+        const a = new Alert();
+        a.title = "Fehler beim Laden";
+        a.message = e.message;
+        a.addAction("OK");
+        await a.present();
+      }
+      await status(D ? "Nicht aktualisiert – " + e.message.slice(0, 60) : "Fehler: " + e.message.slice(0, 80), null, "err");
     }
-  }
-  if (D && !teilen) {
-    const notes = await readNotes();
-    const GOAL_FILE = fm.joinPath(fm.documentsDirectory(), "ttr-ziel.json");
-    let goal = null;
-    try { if (fm.fileExists(GOAL_FILE)) goal = JSON.parse(fm.readString(GOAL_FILE)).goal || null; } catch (e) { }
-    const view = new WebView();
-    const render = tab => view.loadHTML(buildHtml(D, notes, { goal, tab }));
-    view.shouldAllowRequest = req => {
-      const url = req.url || "";
-      if (url.startsWith("whatsapp://") || url.startsWith("https://wa.me")) { Safari.open(url); return false; }
-      if (!url.startsWith("ttrapp://")) return true;
-      try {
-        if (url.startsWith("ttrapp://goal")) {
-          // TTR-Ziel speichern und Ansicht neu aufbauen
-          goal = parseInt(url.split("v=")[1], 10) || null;
-          fm.writeString(GOAL_FILE, JSON.stringify({ goal }));
-          render("ziel");
-          return false;
-        }
-        // Notizen aus der Ansicht empfangen und in iCloud speichern
-        const raw = url.split("d=")[1] || "";
-        let d;
-        try { d = JSON.parse(decodeURIComponent(raw)); } catch (e) { d = JSON.parse(raw); }
-        if (!d.text && !(d.tags && d.tags.length)) delete notes[d.id];
-        else notes[d.id] = { name: d.name, text: d.text, tags: d.tags, updated: new Date().toISOString() };
-        fm.writeString(NOTES_FILE, JSON.stringify(notes));
-      } catch (e) { console.log("Nicht gespeichert: " + e); }
-      return false;
-    };
-    await render("spieltag");
-    await view.present(true);
-  }
+  };
+  view.shouldAllowRequest = req => {
+    const url = req.url || "";
+    if (url.startsWith("whatsapp://") || url.startsWith("https://wa.me")) { Safari.open(url); return false; }
+    if (!url.startsWith("ttrapp://")) return true;
+    try {
+      if (url.startsWith("ttrapp://reload")) { refresh(); return false; }
+      if (url.startsWith("ttrapp://share")) { if (D) shareFlow(D); return false; }
+      if (url.startsWith("ttrapp://goal")) {
+        // TTR-Ziel speichern und Ansicht neu aufbauen
+        goal = parseInt(url.split("v=")[1], 10) || null;
+        fm.writeString(GOAL_FILE, JSON.stringify({ goal }));
+        render("ziel");
+        return false;
+      }
+      // Notizen aus der Ansicht empfangen und in iCloud speichern
+      const raw = url.split("d=")[1] || "";
+      let d;
+      try { d = JSON.parse(decodeURIComponent(raw)); } catch (e) { d = JSON.parse(raw); }
+      if (!d.text && !(d.tags && d.tags.length)) delete notes[d.id];
+      else notes[d.id] = { name: d.name, text: d.text, tags: d.tags, updated: new Date().toISOString() };
+      fm.writeString(NOTES_FILE, JSON.stringify(notes));
+    } catch (e) { console.log("Nicht gespeichert: " + e); }
+    return false;
+  };
+  await render("spieltag");
+  const shown = view.present(true);
+  const alt = !D || (Date.now() - new Date(D.updated).getTime()) / 36e5 > CACHE_STUNDEN;
+  if (alt) refresh();
+  await shown;
+  closed = true;
   Script.complete();
 }
