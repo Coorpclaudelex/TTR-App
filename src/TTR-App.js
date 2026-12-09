@@ -338,26 +338,48 @@ async function scrape(cfg) {
 
   const teams = {};
   const players = {};
+  // Spielerbilanzen einer Mannschaft lesen (Liga oder Pokal)
+  function parseBilanz(html, id, name, extra) {
+    const d = route(loaderData(html), "spielerbilanzen").data;
+    const sheet = d.balancesheet && d.balancesheet[0];
+    const list = ((sheet && sheet.single_player_statistics) || []).map(p => ({
+      id: p.player_id, name: `${p.player_firstname} ${p.player_lastname}`, pos: +p.player_rank,
+      teamNr: +p.team_number, won: +p.points_won, lost: +p.points_lost, einsaetze: +p.meeting_count,
+    }));
+    if (!list.length) return false;
+    const counts = {};
+    list.forEach(p => counts[p.teamNr] = (counts[p.teamNr] || 0) + 1);
+    const stamm = +Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+    const links = portraitLinks(html);
+    list.forEach(p => { p.stamm = p.teamNr === stamm; p.href = links[norm(p.name)] || null; if (!players[p.id]) players[p.id] = p; });
+    const doubles = ((sheet && sheet.double_player_statistics) || []).map(x => ({
+      a: x.id_player_1, b: x.id_player_2, n: +x.meeting_count, w: +x.points_won, l: +x.points_lost }));
+    teams[id] = { name, players: list.map(p => p.id), doubles, ...(extra || {}) };
+    return true;
+  }
   await pool(Object.entries(teamsNeeded), 4, async ([id, name]) => {
     try {
       const html = await getHtml(`${cfg.group}/mannschaft/${id}/${slug(name)}/spielerbilanzen/gesamt`);
-      const d = route(loaderData(html), "spielerbilanzen").data;
-      const sheet = d.balancesheet && d.balancesheet[0];
-      const list = ((sheet && sheet.single_player_statistics) || []).map(p => ({
-        id: p.player_id, name: `${p.player_firstname} ${p.player_lastname}`, pos: +p.player_rank,
-        teamNr: +p.team_number, won: +p.points_won, lost: +p.points_lost, einsaetze: +p.meeting_count,
-      }));
-      const counts = {};
-      list.forEach(p => counts[p.teamNr] = (counts[p.teamNr] || 0) + 1);
-      const stamm = +Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-      const links = portraitLinks(html);
-      list.forEach(p => { p.stamm = p.teamNr === stamm; p.href = links[norm(p.name)] || null; players[p.id] = p; });
-      const doubles = ((sheet && sheet.double_player_statistics) || []).map(x => ({
-        a: x.id_player_1, b: x.id_player_2, n: +x.meeting_count, w: +x.points_won, l: +x.points_lost }));
-      teams[id] = { name, players: list.map(p => p.id), doubles };
+      if (!parseBilanz(html, id, name)) teams[id] = { name, players: [], doubles: [] };
     } catch (e) { log.push(`Team ${name}: ${e.message}`); }
   });
-
+  // 3b) Pokalgegner: wer hat für sie im Pokal gespielt? (Bilanz aus der Pokalgruppe)
+  const cupOpp = [];
+  for (const c of comps.filter(c => c.kind === "Pokal")) {
+    const g = cupGroups.find(x => x.groupId === c.groupId);
+    if (!g) continue;
+    const base = g.href.replace(/\/(tabelle|spielplan)\/[^/]+$/, "");
+    for (const m of c.meetings.filter(m => !m.done).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 2)) {
+      const ourHome = c.teamId ? m.homeId === c.teamId : norm(m.home).startsWith(clubKey);
+      const oid = ourHome ? m.awayId : m.homeId, oname = ourHome ? m.away : m.home;
+      if (!oid || teams[oid]) continue;
+      let ok = false;
+      for (const u of [`${base}/mannschaft/${oid}/${slug(oname)}/spielerbilanzen/gesamt`, `${base.replace("/pokalspiele/", "/ligen/")}/mannschaft/${oid}/${slug(oname)}/spielerbilanzen/gesamt`]) {
+        try { if (parseBilanz(await getHtml(u), oid, oname, { cup: true })) { ok = true; cupOpp.push(oid); break; } } catch (e) { }
+      }
+      if (!ok) log.push(`Pokalgegner ${oname}: Aufstellung nicht gefunden`);
+    }
+  }
   // 4) TTR-Werte holen – nur für kommende Gegner und deine bisherigen Gegner,
   //    jeweils 4 Abrufe gleichzeitig
   // Reihenfolge = Wichtigkeit: nächste Gegner, bisherige Gegner, dann Top 4 aller Teams (Prognose)
@@ -366,6 +388,7 @@ async function scrape(cfg) {
     const oppId = m.homeId === cfg.teamId ? m.awayId : m.homeId;
     ((teams[oppId] && teams[oppId].players) || []).forEach(id => need.add(id));
   }
+  for (const oid of cupOpp) teams[oid].players.forEach(id => need.add(id)); // Pokalgegner
   ((teams[cfg.teamId] && teams[cfg.teamId].players) || []).forEach(id => need.add(id)); // eigenes Team
   if (lastReport) for (const g of lastReport.games) for (const p of [...g.home, ...g.guest]) if (players[p.id]) need.add(p.id);
   myMatches.forEach(x => need.add(x.oppId));
@@ -373,7 +396,7 @@ async function scrape(cfg) {
     t.players.map(id => players[id]).filter(p => p.stamm).sort((a, b) => a.pos - b.pos).slice(0, 4).forEach(p => need.add(p.id));
   // Immer frisch: Gegner der nächsten 2 Spieltage + eigenes Team. Alle anderen: Wert vom letzten Laden
   // wiederverwenden, wenn er jünger als cfg.ttrCacheStunden ist (spart viele Abrufe).
-  const fresh = new Set(((teams[cfg.teamId] && teams[cfg.teamId].players) || []));
+  const fresh = new Set([...((teams[cfg.teamId] && teams[cfg.teamId].players) || []), ...cupOpp.flatMap(oid => teams[oid].players)]);
   for (const m of meetings.filter(m => !m.done).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 2)) {
     const oppId = m.homeId === cfg.teamId ? m.awayId : m.homeId;
     ((teams[oppId] && teams[oppId].players) || []).forEach(id => fresh.add(id));
@@ -1216,18 +1239,37 @@ function matchPages(D, up, st) {
     const duels = [...mine, ...mates].filter(x => x.oppTeam && norm0(x.oppTeam).startsWith(club) && club.length > 3)
       .filter(x => { const k = x.who + x.date + x.oppId; if (seen.has(k)) return false; seen.add(k); return true; })
       .sort((a, b) => b.date.localeCompare(a.date));
+    let duelHtml = "";
     if (duels.length) {
       const byOpp = {};
       duels.forEach(x => { (byOpp[x.opp] = byOpp[x.opp] || []).push(x); });
       const w = duels.filter(x => won(x.sets)).length;
-      body += `<h2>Bisher gegen ${esc(oppName.replace(/\s+[IVX]+$/, ""))}</h2><section class="card">
+      duelHtml = `<h2>Bisher gegen ${esc(oppName.replace(/\s+[IVX]+$/, ""))}</h2><section class="card">
         <div class="md-sum" style="text-align:left;margin:0 0 6px">Euer Verein bisher: <b class="${w >= duels.length - w ? "pos" : "neg"}">${w}:${duels.length - w}</b> in ${duels.length} Einzeln</div>
         ${Object.entries(byOpp).map(([opp, list]) => { const t = list[0].oppId && D.ttr[list[0].oppId]; const ww = list.filter(x => won(x.sets)).length;
           return `<div class="duel"><div class="duel-h"><b>${esc(opp)}</b>${t ? `<span>${t.ttr} TTR</span>` : ""}<em class="${ww >= list.length - ww ? "pos" : "neg"}">${ww}:${list.length - ww}</em></div>
           ${list.slice(0, 4).map(x => `<div class="h2h-row"><span class="res ${won(x.sets) ? "w" : "l"}">${won(x.sets) ? "S" : "N"}</span><span class="h2h-date">${esc(fmtDateY(x.date))}</span><span class="duel-who">${esc(short(x.who))}</span><b>${esc(x.sets)}</b></div>`).join("")}</div>`; }).join("")}
         <p class="muted small">Aus deinen und den gespeicherten Spielen deiner Mitspieler (bis zu 6 Saisons).</p></section>`;
     }
-    if (!m.done) body += `<section class="card"><p class="muted">Aufstellungen und Siegchancen gibt es für ${c.kind === "Pokal" ? "Pokalgegner" : "dieses Spiel"} noch nicht – die Spiele zählen aber genauso für deinen TTR.</p></section>`;
+    const oid = ourHome ? m.awayId : m.homeId;
+    const ot = !m.done && D.teams[oid];
+    if (ot && ot.players.length) {
+      const meT = D.me.ttr;
+      const ps = ot.players.map(id => D.players[id]).filter(Boolean).map(p => {
+        const tt = D.ttr[p.id];
+        return { ...p, ttr: tt ? tt.ttr : null, chance: tt ? chance(meT, tt.ttr) : null, plus: tt ? plusSieg(meT, tt.ttr) : null, minus: tt ? minusNiederlage(meT, tt.ttr) : null, h2h: h2h(D, p.id) };
+      }).sort((a, b) => (b.einsaetze - a.einsaetze) || ((b.ttr || 0) - (a.ttr || 0)));
+      const top = ps.slice(0, 3), rest = ps.slice(3);
+      const known = top.filter(p => p.ttr);
+      const avg = known.length ? Math.round(known.reduce((x, p) => x + p.ttr, 0) / known.length) : null;
+      body += `<h2>Ihre Pokalspieler</h2>${avg ? `<section class="card"><div class="tiles" style="margin:0"><div><b>${avg}</b><span>Ø TTR Top 3</span></div><div><b>${meT}</b><span>Dein TTR</span></div><div><b class="${meT >= avg ? "pos" : "neg"}">${sign(meT - avg)}</b><span>Unterschied</span></div></div></section>` : ""}
+        <div class="opps">${top.map((p, i) => opponentCard({ ...p, pos: i + 1 }, m.id)).join("")}</div>
+        ${rest.length ? `<h2>Weitere Pokalspieler</h2><section class="card">${rest.map(p => `<div class="mini-wrap"><div class="mini"><span class="mini-pos">${p.einsaetze}×</span><span class="mini-name">${esc(p.name)}</span>
+          <b>${p.ttr ?? "–"}</b><span class="${p.chance == null ? "" : cls(p.chance)}">${p.chance == null ? "–" : pc0(p.chance)}</span>
+          <span class="muted">${p.h2h.list.length ? `${p.h2h.w}:${p.h2h.l}` : ""}</span></div>${liveBtns(p, m.id, true)}${noteBox(p)}</div>`).join("")}</section>` : ""}
+        <p class="muted small" style="margin:6px 6px 0">Spieler, die in dieser Pokalrunde schon für ${esc(oppName)} gespielt haben, sortiert nach Einsätzen. Wer morgen wirklich an der Platte steht, kann abweichen.</p>`;
+    } else if (!m.done) body += `<section class="card"><p class="muted">Die Pokal-Aufstellung von ${esc(oppName)} ist noch nicht bekannt – tippe auf ↻, dann versucht die App, sie zu laden. Die Spiele zählen genauso für deinen TTR.</p></section>`;
+    body += duelHtml;
     pages.push({ key, title: (ourHome ? "vs. " : "@ ") + (ourHome ? m.away : m.home), html: body });
   }
   return pages;
