@@ -1,3 +1,6 @@
+// Variables used by Scriptable.
+// These must be at the very top of the file. Do not edit.
+// icon-color: red; icon-glyph: table-tennis;
 // =============================================================
 //  TTR-App – für jeden Spieler mit myTischtennis-Account
 //  Läuft in der iPhone-App "Scriptable".
@@ -1554,7 +1557,7 @@ function buildHtml(D, notes, opts = {}) {
   ${opts.share ? "" : `<div class="tab" data-tab="ziel">${goalHtml}</div>`}
   <div class="tab" data-tab="liga"><h2>Tabelle</h2>${tableHtml}<h2>Prognose Saisonende</h2>${fcHtml}${compsHtml ? `<h2>Pokal & weitere Wettbewerbe</h2>${compsHtml}` : ""}
     ${D.log && D.log.length ? `<p class="foot">Hinweise: ${esc(D.log.join(" · "))}</p>` : ""}
-    <p class="foot">Version 30 · Chance = 1 / (1 + 10^((TTR Gegner − TTR ich) / 150)) · Änderung = (Ergebnis − Chance) × ${K}, gerundet pro Spieltag.</p></div>
+    <p class="foot">Version 31 · Chance = 1 / (1 + 10^((TTR Gegner − TTR ich) / 150)) · Änderung = (Ergebnis − Chance) × ${K}, gerundet pro Spieltag.</p></div>
   <nav id="tabbar">
     <button data-go="spieltag"><i><svg viewBox="0 0 24 24"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.2 14.2l5.3 5.3"/><circle cx="19" cy="5" r="1.6"/></svg></i>Spieltag</button><button data-go="team"><i><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.6.1 4.4 1.6 5 4.3"/></svg></i>Team</button><button data-go="saison"><i><svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/></svg></i>Saison</button>
     ${opts.share ? "" : `<button data-go="ziel"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/></svg></i>Ziel</button>`}<button data-go="liga"><i><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7"/></svg></i>Liga</button>
@@ -1826,8 +1829,35 @@ async function shareFlow(D) {
   if (await a.present() === 0) Safari.open("shareddocuments://" + encodeURI(path));
 }
 
+// ---------- Automatische Updates ----------
+// Holt höchstens alle 6 Stunden die neueste Version von GitHub und ersetzt
+// dieses Skript. Klappt das nicht (kein Netz o. ä.), läuft einfach die aktuelle Version.
+const UPDATE_URL = "https://github.com/Coorpclaudelex/TTR-App/releases/latest/download/TTR-App-iPhone.js";
+async function selfUpdate() {
+  try {
+    const last = Keychain.contains("ttr-update-check") ? Number(Keychain.get("ttr-update-check")) : 0;
+    if (Date.now() - last < 6 * 3600 * 1000) return false;
+    Keychain.set("ttr-update-check", String(Date.now()));
+    const r = new Request(UPDATE_URL);
+    r.timeoutInterval = 6;
+    const code = await r.loadString();
+    if (!r.response || r.response.statusCode !== 200) return false;
+    if (code.length < 50000 || code.indexOf("TTR-App – für jeden Spieler") < 0) return false;
+    const fm = module.filename.indexOf("Mobile Documents") >= 0 ? FileManager.iCloud() : FileManager.local();
+    const mine = fm.readString(module.filename);
+    if (mine === code) return false;
+    fm.writeString(module.filename, code);
+    return true;
+  } catch (e) { console.log("Update-Prüfung übersprungen: " + e); return false; }
+}
+
 // ---------- Start ----------
-if (config.runsInWidget) {
+const UPDATED = !config.runsInWidget && await selfUpdate();
+if (UPDATED) {
+  // Neue Version ist gespeichert → direkt neu starten
+  Safari.open("scriptable:///run/" + encodeURIComponent(Script.name()));
+  Script.complete();
+} else if (config.runsInWidget) {
   Script.setWidget(buildWidget(readCache()));
   Script.complete();
 } else {

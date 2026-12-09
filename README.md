@@ -26,11 +26,20 @@ Es gilt: Wer selbst kein Premium hat, sieht nur, was myTischtennis ihm auch auf 
 
 Updates installierst du auf die gleiche Weise: die neue APK herunterladen und über die alte App installieren.
 
-### iPhone (Scriptable)
-1. Installiere [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) aus dem App Store. Die App ist kostenlos.
-2. Öffne die Datei **`TTR-App-iPhone.js`** aus dem [neuesten Release](https://github.com/Coorpclaudelex/TTR-App/releases/latest) und kopiere ihren Inhalt in ein neues Scriptable-Skript.
-3. Starte das Skript. Beim ersten Mal meldest du dich bei myTischtennis an.
-4. Für den Homebildschirm: Füge ein Scriptable-Widget hinzu und wähle das Skript aus.
+### iPhone (Scriptable + Kurzbefehl)
+1. Installiere die kostenlose App [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) und öffne sie einmal.
+2. Tippe auf den **Kurzbefehl-Link** aus dem Verein und dann auf „Kurzbefehl hinzufügen“.
+3. Starte den Kurzbefehl „TTR-App installieren“. Er lädt die App in Scriptable und öffnet sie.
+4. Melde dich bei myTischtennis an. Fertig.
+
+Updates kommen danach automatisch: Die App prüft beim Start (höchstens alle 6 Stunden), ob es eine neue Version gibt, und tauscht sich selbst aus.
+Für den Homebildschirm: lange auf den Bildschirm drücken → „+“ → Scriptable-Widget → Skript „TTR-App“ wählen.
+
+**Kurzbefehl einmalig anlegen (nur für die Person, die den Link verteilt):**
+1. In der Kurzbefehle-App einen neuen Kurzbefehl namens „TTR-App installieren“ anlegen.
+2. Aktion **„Inline-Skript ausführen“** (Scriptable) hinzufügen, den Inhalt von [`ios/Kurzbefehl-Installer.js`](ios/Kurzbefehl-Installer.js) einfügen und „In App ausführen“ einschalten.
+3. Aktion **„URL öffnen“** mit `scriptable:///run/TTR-App` dahinter setzen.
+4. Kurzbefehl teilen → „iCloud-Link kopieren“. Diesen Link verschickst du.
 
 ### Browser (Lesezeichen)
 Der Inhalt von `TTR-Lesezeichen.txt` aus dem Release lässt sich als Lesezeichen-URL speichern. Tippe auf das Lesezeichen, während du auf mytischtennis.de eingeloggt bist.
@@ -53,6 +62,7 @@ Der Inhalt von `TTR-Lesezeichen.txt` aus dem Release lässt sich als Lesezeichen
 ```
 src/TTR-App.js        Hauptlogik und Oberfläche (zugleich das iPhone-Skript)
 src/web-glue.js       Login-Fenster, Ladebildschirm, Abmelden (App und Lesezeichen)
+ios/                  Installer-Code für den iPhone-Kurzbefehl
 tools/build.mjs       erzeugt android/app/src/main/assets/ttr.js und dist/*
 android/              Android-Hülle (WebView + Injektion von ttr.js)
 .github/workflows/    baut bei jedem Push auf main die APK und veröffentlicht ein Release
