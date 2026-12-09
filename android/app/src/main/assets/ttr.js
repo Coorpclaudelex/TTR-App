@@ -1005,7 +1005,7 @@ function recap(D) {
   L.push("📰 " + story.join(" "));
   L.push("");
   L.push(`😄 _${quip}_`);
-  if (motm) { L.push(""); L.push(`⭐ *Man of the Match: ${motm.name}* – ${motmWhy}`); }
+  if (motm && (motm.w > 0 || motm.dw > 0)) { L.push(""); L.push(`⭐ *Man of the Match: ${motm.name}* – ${motmWhy}`); }
   L.push("");
   if (doubles.length) L.push("*Doppel*"), doubles.forEach(d => L.push(`${d.win ? "✅" : "❌"} ${d.ours.map(p => first(p.name)).join(" / ")} ${d.res}`)), L.push("");
   L.push("*Einzel*");
@@ -1382,7 +1382,7 @@ function buildHtml(D, notes, opts = {}) {
       ${rc.rows.map(e => `<div class="rc-row"><span class="res ${e.w > e.l ? "w" : e.w < e.l ? "l" : ""}">${e.w}:${e.l}</span><span class="rc-name">${esc(e.name)}<small>${e.games.map(g => `${g.win ? "✓" : "✗"} ${esc(short(g.opp))} ${g.res}`).join(" · ")}</small></span>
         <b class="${e.delta >= 0 ? "pos" : "neg"}">${e.known ? "≈ " + sign(e.delta) : "–"}</b></div>`).join("")}
       <div class="rc-story">${rc.facts.map(f => esc(f)).join(" ")}<p class="quip">😄 ${esc(rc.quip)}</p></div>
-      ${rc.motm ? `<div class="motm"><span>⭐ Man of the Match</span><b>${esc(rc.motm.name)}</b><small>${esc(rc.motmWhy)}</small></div>` : ""}
+      ${rc.motm && (rc.motm.w > 0 || rc.motm.dw > 0) ? `<div class="motm"><span>⭐ Man of the Match</span><b>${esc(rc.motm.name)}</b><small>${esc(rc.motmWhy)}</small></div>` : ""}
       <div class="rc-total">TTR fürs Team gesamt: <b class="${rc.teamDelta >= 0 ? "pos" : "neg"}">≈ ${sign(rc.teamDelta)}</b></div>
       <a class="wa" target="_top" href="whatsapp://send?text=${encodeURIComponent(rc.text)}">📲 In die Mannschafts-Gruppe schicken</a>
     </section>`;
