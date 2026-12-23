@@ -1775,6 +1775,7 @@ function buildHtml(D, notes, opts = {}) {
     .tab.on .card{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
     .tab.on .card:nth-of-type(2){animation-delay:.06s}.tab.on .card:nth-of-type(3){animation-delay:.12s}.tab.on .card:nth-of-type(4){animation-delay:.18s}
     @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+    html.settled .tab.on .card{animation:none!important;opacity:1!important;transform:none!important}
     #tabbar{background:rgba(6,6,7,.86);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);border-top:1px solid rgba(255,255,255,.06)}
     #tabbar button i{filter:none;opacity:1;font-size:0;display:block;height:24px}
     #tabbar button i svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -1886,7 +1887,7 @@ function buildHtml(D, notes, opts = {}) {
     .md-hero{margin-bottom:6px}.card>.row:first-child{border-top:0}
     body.md-open #tbar{opacity:0;pointer-events:none}
   </style></head><body class="${opts.share ? "notabs" : ""}">
-  ${opts.share ? "" : `<div id="ttr-dbg" style="position:fixed;top:calc(env(safe-area-inset-top) + 60px);left:12px;right:12px;z-index:999999;color:#39ff7a;background:#000;font:600 14px ui-monospace,monospace;padding:8px;border:1px solid #39ff7a;border-radius:8px">Diagnose v34: HTML geladen, Skript läuft noch …</div>`}
+  ${opts.share ? "" : `<div id="ttr-dbg" style="position:fixed;top:calc(env(safe-area-inset-top) + 60px);left:12px;right:12px;z-index:999999;color:#39ff7a;background:#000;font:600 14px ui-monospace,monospace;padding:8px;border:1px solid #39ff7a;border-radius:8px">Diagnose v35: HTML geladen, Skript läuft noch …</div>`}
   <div class="hero">
     <div class="hero-slab"></div><div class="hero-ball"></div>
     <div class="brand">TTR<span>·</span>APP</div>
@@ -1901,7 +1902,7 @@ function buildHtml(D, notes, opts = {}) {
   ${opts.share ? "" : `<div class="tab" data-tab="ziel">${goalHtml}</div>`}
   <div class="tab" data-tab="liga"><h2>Tabelle</h2>${tableHtml}<h2>Prognose Saisonende</h2>${fcHtml}${compsHtml ? `<h2>Pokal & weitere Wettbewerbe</h2>${compsHtml}` : ""}
     ${D.log && D.log.length ? `<p class="foot">Hinweise: ${esc(D.log.join(" · "))}</p>` : ""}
-    <p class="foot">Version 34 · Chance = 1 / (1 + 10^((TTR Gegner − TTR ich) / 150)) · Änderung = (Ergebnis − Chance) × ${K}, gerundet pro Spieltag.</p></div>
+    <p class="foot">Version 35 · Chance = 1 / (1 + 10^((TTR Gegner − TTR ich) / 150)) · Änderung = (Ergebnis − Chance) × ${K}, gerundet pro Spieltag.</p></div>
   <nav id="tabbar">
     <button data-go="spieltag"><i><svg viewBox="0 0 24 24"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.2 14.2l5.3 5.3"/><circle cx="19" cy="5" r="1.6"/></svg></i>Spieltag</button><button data-go="team"><i><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.6.1 4.4 1.6 5 4.3"/></svg></i>Team</button><button data-go="saison"><i><svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/></svg></i>Saison</button>
     ${opts.share ? "" : `<button data-go="ziel"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/></svg></i>Ziel</button>`}<button data-go="liga"><i><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7"/></svg></i>Liga</button>
@@ -2144,6 +2145,7 @@ function buildHtml(D, notes, opts = {}) {
     }
   };
   (function(){ var d = document.getElementById("ttr-dbg"); if (d) d.remove(); })();
+  setTimeout(function(){ document.documentElement.classList.add("settled"); }, 1200);
   </script>
   </body></html>`;
 }
@@ -2351,7 +2353,7 @@ function dbg(msg) {
 // ---------- Automatische Updates ----------
 // Holt höchstens alle 6 Stunden die neueste Version von GitHub und ersetzt
 // dieses Skript. Klappt das nicht (kein Netz o. ä.), läuft einfach die aktuelle Version.
-const APP_BUILD = 34;
+const APP_BUILD = 35;
 const UPDATE_URL = "https://github.com/Coorpclaudelex/TTR-App/releases/latest/download/TTR-App-iPhone.js";
 async function selfUpdate() {
   try {
@@ -2433,7 +2435,7 @@ if (UPDATED) {
       loading = false;
       const tab = D ? await currentTab() : "spieltag";
       D = neu;
-      if (!closed) { await render(tab); await status("✓ Aktualisiert · " + stand(D), null, "ok"); }
+      if (!closed) { await render(tab); await status("✓ Aktualisiert · " + stand(D), null, "ok"); if (typeof kick === "function") Timer.schedule(700, false, kick); }
     } catch (e) {
       loading = false;
       dbg("Laden fehlgeschlagen: " + e.message);
@@ -2501,10 +2503,22 @@ if (UPDATED) {
     } catch (e) { console.log("Nicht gespeichert: " + e); }
     return false;
   };
-  dbg("Start v34 · Cache " + (D ? "ja" : "nein"));
-  await render("spieltag");
+  dbg("Start v35 · Cache " + (D ? "ja" : "nein"));
+  // Erst das Fenster zeigen, dann den Inhalt laden: ein WebView, das unsichtbar geladen wurde,
+  // malt auf manchen iPhones nach dem Einblenden nichts (schwarzer Bildschirm).
   const shown = view.present(true);
   dbg("present");
+  await new Promise(r => Timer.schedule(150, false, r));
+  await render("spieltag");
+  // Sicherheitsnetz: Neu zeichnen erzwingen und Inhalte sichtbar schalten
+  const kick = async () => {
+    try {
+      const ok = await view.evaluateJavaScript(`(function(){var b=document.body;if(!b)return "kein body";b.style.display="none";void b.offsetHeight;b.style.display="";document.documentElement.classList.add("settled");return "ok "+document.querySelectorAll(".card").length;})()`);
+      dbg("kick " + ok);
+    } catch (e) { dbg("kick Fehler " + e); }
+  };
+  Timer.schedule(700, false, kick);
+  Timer.schedule(2000, false, kick);
   const alt = !D || (Date.now() - new Date(D.updated).getTime()) / 36e5 > CACHE_STUNDEN;
   if (alt) refresh();
   await shown;

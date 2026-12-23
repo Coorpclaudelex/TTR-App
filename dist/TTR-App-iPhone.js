@@ -1775,6 +1775,7 @@ function buildHtml(D, notes, opts = {}) {
     .tab.on .card{animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
     .tab.on .card:nth-of-type(2){animation-delay:.06s}.tab.on .card:nth-of-type(3){animation-delay:.12s}.tab.on .card:nth-of-type(4){animation-delay:.18s}
     @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+    html.settled .tab.on .card{animation:none!important;opacity:1!important;transform:none!important}
     #tabbar{background:rgba(6,6,7,.86);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);border-top:1px solid rgba(255,255,255,.06)}
     #tabbar button i{filter:none;opacity:1;font-size:0;display:block;height:24px}
     #tabbar button i svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -1825,8 +1826,8 @@ function buildHtml(D, notes, opts = {}) {
     .face-ring span{width:30px;height:30px;border-radius:50%;background:#111113;display:grid;place-items:center;font-size:11px;font-weight:800}
     .mini-szen{margin:12px 0 0}.mini-szen .pill{padding:6px 4px}.mini-szen .pill b{font-size:17px}
     #md{position:fixed;inset:0;z-index:30;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;transform:translateX(104%);transition:transform .38s cubic-bezier(.2,.85,.25,1);
-      background-image:radial-gradient(800px 380px at 110% -10%,rgba(229,20,31,.2),transparent 60%);box-shadow:-20px 0 60px rgba(0,0,0,.6);padding:0 14px 200px}
-    #md.on{transform:none}
+      background-image:radial-gradient(800px 380px at 110% -10%,rgba(229,20,31,.2),transparent 60%);box-shadow:-20px 0 60px rgba(0,0,0,.6);padding:0 14px 200px;visibility:hidden;pointer-events:none}
+    #md.on{transform:none;visibility:visible;pointer-events:auto}
     body.md-open{overflow:hidden}
     .md-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;margin:0 -14px 6px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:rgba(6,6,7,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
     .md-bar b{flex:1;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}.md-bar span{width:38px}
@@ -1886,6 +1887,7 @@ function buildHtml(D, notes, opts = {}) {
     .md-hero{margin-bottom:6px}.card>.row:first-child{border-top:0}
     body.md-open #tbar{opacity:0;pointer-events:none}
   </style></head><body class="${opts.share ? "notabs" : ""}">
+  ${opts.share ? "" : `<div id="ttr-dbg" style="position:fixed;top:calc(env(safe-area-inset-top) + 60px);left:12px;right:12px;z-index:999999;color:#39ff7a;background:#000;font:600 14px ui-monospace,monospace;padding:8px;border:1px solid #39ff7a;border-radius:8px">Diagnose v35: HTML geladen, Skript läuft noch …</div>`}
   <div class="hero">
     <div class="hero-slab"></div><div class="hero-ball"></div>
     <div class="brand">TTR<span>·</span>APP</div>
@@ -1900,7 +1902,7 @@ function buildHtml(D, notes, opts = {}) {
   ${opts.share ? "" : `<div class="tab" data-tab="ziel">${goalHtml}</div>`}
   <div class="tab" data-tab="liga"><h2>Tabelle</h2>${tableHtml}<h2>Prognose Saisonende</h2>${fcHtml}${compsHtml ? `<h2>Pokal & weitere Wettbewerbe</h2>${compsHtml}` : ""}
     ${D.log && D.log.length ? `<p class="foot">Hinweise: ${esc(D.log.join(" · "))}</p>` : ""}
-    <p class="foot">Version 32 · Chance = 1 / (1 + 10^((TTR Gegner − TTR ich) / 150)) · Änderung = (Ergebnis − Chance) × ${K}, gerundet pro Spieltag.</p></div>
+    <p class="foot">Version 35 · Chance = 1 / (1 + 10^((TTR Gegner − TTR ich) / 150)) · Änderung = (Ergebnis − Chance) × ${K}, gerundet pro Spieltag.</p></div>
   <nav id="tabbar">
     <button data-go="spieltag"><i><svg viewBox="0 0 24 24"><circle cx="9.5" cy="9.5" r="6.5"/><path d="M14.2 14.2l5.3 5.3"/><circle cx="19" cy="5" r="1.6"/></svg></i>Spieltag</button><button data-go="team"><i><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.6.1 4.4 1.6 5 4.3"/></svg></i>Team</button><button data-go="saison"><i><svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/><path d="M15 7h3v3"/></svg></i>Saison</button>
     ${opts.share ? "" : `<button data-go="ziel"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/></svg></i>Ziel</button>`}<button data-go="liga"><i><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4M8.5 20h7"/></svg></i>Liga</button>
@@ -1914,6 +1916,7 @@ function buildHtml(D, notes, opts = {}) {
     <div class="sheet-actions"><button id="sheet-del">Löschen</button><button id="sheet-save">Speichern</button></div>
   </div></div>
   <div id="toast"></div>
+  <script>window.onerror=function(m,u,l){try{var d=document.getElementById("ttr-err")||document.body.appendChild(Object.assign(document.createElement("div"),{id:"ttr-err"}));d.style.cssText="position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 10px);z-index:99999;background:#e5141f;color:#fff;font:600 13px -apple-system,system-ui;padding:10px 12px;border-radius:12px";d.textContent="Fehler in der Ansicht: "+m+" (Zeile "+l+") – bitte Screenshot an Claude";}catch(e){}};</script>
   ${opts.share ? "" : `<div id="md"><div class="md-bar"><button id="md-back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b id="md-title"></b><span></span></div><div id="md-body"></div></div>
   <div id="ptr"><i></i></div>
   ${pages.map(p => `<template data-k="${p.key}" data-t="${esc(p.title)}">${p.html.replace('<div class="md-recap"></div>', recapHtml)}</template>`).join("")}`}
@@ -2141,6 +2144,8 @@ function buildHtml(D, notes, opts = {}) {
       alert("Teilen direkt aus der App klappt hier nicht. Die Datei liegt in: Dateien › iCloud Drive › Scriptable › TTR-Teilen – dort lange drücken › Teilen › WhatsApp.");
     }
   };
+  (function(){ var d = document.getElementById("ttr-dbg"); if (d) d.remove(); })();
+  setTimeout(function(){ document.documentElement.classList.add("settled"); }, 1200);
   </script>
   </body></html>`;
 }
@@ -2335,9 +2340,20 @@ function welcomeHtml() {
     <small>Du meldest dich auf der echten myTischtennis-Seite an. Dein Passwort bleibt dort. Inoffizielle App, nicht verbunden mit der myTischtennis GmbH.</small></div>`);
 }
 
+// ---------- Diagnose-Protokoll ----------
+const DBG_FILE = fm.joinPath(fm.documentsDirectory(), "ttr-debug-log.txt");
+function dbg(msg) {
+  try {
+    const old = fm.fileExists(DBG_FILE) ? fm.readString(DBG_FILE) : "";
+    fm.writeString(DBG_FILE, (old.length > 20000 ? old.slice(-15000) : old) + new Date().toISOString() + " " + msg + "\n");
+  } catch (e) { }
+  console.log(msg);
+}
+
 // ---------- Automatische Updates ----------
 // Holt höchstens alle 6 Stunden die neueste Version von GitHub und ersetzt
 // dieses Skript. Klappt das nicht (kein Netz o. ä.), läuft einfach die aktuelle Version.
+const APP_BUILD = 35;
 const UPDATE_URL = "https://github.com/Coorpclaudelex/TTR-App/releases/latest/download/TTR-App-iPhone.js";
 async function selfUpdate() {
   try {
@@ -2349,9 +2365,10 @@ async function selfUpdate() {
     const code = await r.loadString();
     if (!r.response || r.response.statusCode !== 200) return false;
     if (code.length < 50000 || code.indexOf("TTR-App – für jeden Spieler") < 0) return false;
+    // nur echte Neuerungen übernehmen, nie eine ältere Version
+    const remoteBuild = +((code.match(/const APP_BUILD = (\d+);/) || [])[1] || 0);
+    if (remoteBuild <= APP_BUILD) return false;
     const fm = module.filename.indexOf("Mobile Documents") >= 0 ? FileManager.iCloud() : FileManager.local();
-    const mine = fm.readString(module.filename);
-    if (mine === code) return false;
     fm.writeString(module.filename, code);
     return true;
   } catch (e) { console.log("Update-Prüfung übersprungen: " + e); return false; }
@@ -2381,7 +2398,17 @@ if (UPDATED) {
     try { await view.evaluateJavaScript(`window.ttrStatus && ttrStatus(${JSON.stringify(text)}, ${pct == null ? "null" : pct}, ${JSON.stringify(cls || "")})`); } catch (e) { }
   };
   const render = async tab => {
-    await view.loadHTML(D ? withBar(buildHtml(D, notes, { goal, tab })) : loadingHtml());
+    let html;
+    try { html = D ? withBar(buildHtml(D, notes, { goal, tab })) : loadingHtml(); }
+    catch (e) {
+      // Statt schwarzem Bildschirm: Fehler sichtbar machen
+      html = loadingHtml().replace(/<div class="w">[\s\S]*?<\/small><\/div>/, `<div class="w"><h1>Ups – Anzeige-Fehler</h1><div id="lstep" style="color:#ff8a8f">${String(e && e.message || e).replace(/</g, "&lt;")}</div><small>Bitte Screenshot an Claude schicken. Tippe ↻, um neu zu laden.</small><a href="ttrapp://reload" style="margin-top:18px;color:#fff;font-weight:800">↻ Neu laden</a></div>`);
+      dbg("buildHtml-Fehler: " + (e && e.stack || e));
+    }
+    dbg("render " + tab + " · HTML " + html.length + " Zeichen · Daten " + (D ? D.updated : "keine"));
+    try { fm.writeString(fm.joinPath(fm.documentsDirectory(), "ttr-debug.html"), html); } catch (e) { }
+    await view.loadHTML(html);
+    dbg("loadHTML fertig");
     await status(D ? stand(D) : "Verbinde mit myTischtennis …", D ? null : 3);
   };
   const currentTab = async () => {
@@ -2408,9 +2435,10 @@ if (UPDATED) {
       loading = false;
       const tab = D ? await currentTab() : "spieltag";
       D = neu;
-      if (!closed) { await render(tab); await status("✓ Aktualisiert · " + stand(D), null, "ok"); }
+      if (!closed) { await render(tab); await status("✓ Aktualisiert · " + stand(D), null, "ok"); if (typeof kick === "function") Timer.schedule(700, false, kick); }
     } catch (e) {
       loading = false;
+      dbg("Laden fehlgeschlagen: " + e.message);
       if (closed) return;
       if (e.message === "LOGIN") {
         if (!D) { await view.loadHTML(welcomeHtml()); return; }
@@ -2475,8 +2503,22 @@ if (UPDATED) {
     } catch (e) { console.log("Nicht gespeichert: " + e); }
     return false;
   };
-  await render("spieltag");
+  dbg("Start v35 · Cache " + (D ? "ja" : "nein"));
+  // Erst das Fenster zeigen, dann den Inhalt laden: ein WebView, das unsichtbar geladen wurde,
+  // malt auf manchen iPhones nach dem Einblenden nichts (schwarzer Bildschirm).
   const shown = view.present(true);
+  dbg("present");
+  await new Promise(r => Timer.schedule(150, false, r));
+  await render("spieltag");
+  // Sicherheitsnetz: Neu zeichnen erzwingen und Inhalte sichtbar schalten
+  const kick = async () => {
+    try {
+      const ok = await view.evaluateJavaScript(`(function(){var b=document.body;if(!b)return "kein body";b.style.display="none";void b.offsetHeight;b.style.display="";document.documentElement.classList.add("settled");return "ok "+document.querySelectorAll(".card").length;})()`);
+      dbg("kick " + ok);
+    } catch (e) { dbg("kick Fehler " + e); }
+  };
+  Timer.schedule(700, false, kick);
+  Timer.schedule(2000, false, kick);
   const alt = !D || (Date.now() - new Date(D.updated).getTime()) / 36e5 > CACHE_STUNDEN;
   if (alt) refresh();
   await shown;
